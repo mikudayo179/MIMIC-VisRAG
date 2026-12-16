@@ -1,0 +1,53 @@
+<!doctype html><html lang="zh"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src file: data:;connect-src 'none';base-uri 'none';form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>胸片与诊次核验 · 本地受控</title>
+<style>
+body{margin:0;background:#f3f6f6;color:#203845;font:15px/1.55 'Microsoft YaHei',sans-serif}
+main,header,footer{padding:14px 3vw}header{color:white;background:#173949}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:17px;margin:3px 0 8px}
+label,button,select{font:inherit}button,select,.btn{cursor:pointer;background:#fff;border:1px solid #acc2c8;color:#153947;padding:8px 13px;border-radius:6px}
+button:hover,.btn:hover{background:#def2ef}nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+nav{margin:0 0 12px}#status{margin-left:auto}footer{position:sticky;bottom:0;background:#e9f2f0;border-top:2px solid #bad5d2}
+#next,#save{background:#12665f;color:white}section{padding:15px;background:white;border:1px solid #d7e2e3;border-radius:9px;margin-bottom:13px}
+#evidence{display:grid;grid-template-columns:1fr 1fr;gap:16px}pre{font:14px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}td,th{padding:7px;text-align:left;white-space:nowrap;font-size:13px;border-bottom:1px solid #dde8eb}table{border-collapse:collapse;width:100%}
+th{background:#eef6f6}tr.hit{background:#e1f4ed}section{overflow-x:auto}
+img{display:block;max-width:100%;max-height:55vh;margin:auto}a{color:#12665f}
+#images div{background:#10191c;margin:10px 0}small{color:#586e7c}#status{font-weight:bold}
+@media(max-width:920px){#evidence{display:block}footer{position:static}}
+</style>
+<header><h1>胸片与诊次核验　/　训练集分层抽查</h1>本机受控资料 · 不要上传或转发　｜　先核对原始时间、归属和报告，再判断关联是否有依据。此页不做临床诊断。</header>
+<main><nav><button id="prev">上一例</button><select aria-label="案例" id="choice"></select><button id="next">下一例</button><strong id="status"></strong></nav>
+<section id="facts"></section>
+<div id="evidence"><section><h2>本次检查的影像</h2><small>点击影像打开原图。时间列保留原始 StudyDate 和 StudyTime。</small><div id="images"></div></section>
+<section><h2>原始报告</h2><a id="orig" target="_blank" rel="noreferrer">打开原始报告文件</a><pre id="report"></pre></section></div>
+<section><h2>该患者的住院记录</h2><small>按与检查时间的距离排列。绿色表示当前候选或相关记录。无匹配时也应检查是否存在更合适的诊次。</small><div id="ip"></div></section>
+<section><h2>该患者的急诊记录</h2><small>来源为 transfers 的 ED 事件。transfer_id 与独立 ED 数据库的 stay_id 不可互换。</small><div id="ed"></div></section>
+<section>请核对同一患者、同次检查的所有图片、报告来源和住院或急诊时间。对无住院编号的检查，可判定“保留当前处理”。有矛盾或无法判断时请明确标注。进度只在当前页内临时保留，关闭前请导出；可导入同一批次的结果继续核验。导出仅含复核序号、判定和类别。</section>
+</main>
+<footer><label>判定 <select id="verdict"><option value="">待核验</option><option>保留当前处理</option><option>需更正</option><option>证据不足</option></select></label><label>问题 <select id="issue"><option>未标注</option><option>时间范围</option><option>记录归属</option><option>报告对应</option><option>影像异常</option><option>其他</option></select></label><button id="save">导出判定</button><label class="btn">导入进度<input type="file" accept=".json" id="load" hidden></label></footer>
+<script>
+const cases=/*CASES*/, $=x=>document.getElementById(x);
+let index=0, change=false, decisions=cases.map(c=>({case_id:c.case_id,verdict:"",issue:"未标注"}));
+function table(el,headers,vals,keys){el.replaceChildren();if(!vals.length){el.textContent="无记录";return}
+let tb=document.createElement("table");[headers,...vals].forEach((a,j)=>{let tr=tb.insertRow(); if(j&&keys.includes(a[0]))tr.className="hit";a.forEach(t=>{let cell=document.createElement(j?"td":"th");cell.textContent=t||"—";tr.append(cell)})});el.append(tb)}
+function show(n){index=Math.max(0,Math.min(n,cases.length-1));let c=cases[index],x=c.link;
+$("choice").value=index;$("prev").disabled=!index;$("next").disabled=index===cases.length-1;
+$("facts").textContent=["患者 "+x.subject_id,"检查 "+x.study_id,"候选住院 "+(x.hadm_id||"无"),x.status+" / "+x.method,x.reason,"急诊 "+x.ed_status,"急诊源住院号 "+(x.ed_hadm_id||"无"),c.flags].filter(Boolean).join("　·　");
+const span=document.createElement("pre");span.textContent="检查 "+x.time_min+" 至 "+x.time_max+"\n正式住院窗口 "+(x.window_start||"无")+" 至 "+(x.window_end||"无")+"\n急诊窗口 "+(x.intime||"无")+" 至 "+(x.outtime||"无")+"\n候选住院集合 "+(x.candidate_hadm_ids||"无")+"    急诊事件 "+(x.ed_transfer_ids||"无");$("facts").append(span);
+$("report").textContent=c.report;$("orig").href=c.source;$("images").replaceChildren();
+c.images.forEach(([url,view,d,t,w,h,id])=>{let a=document.createElement("a"),img=document.createElement("img"),div=document.createElement("div");img.src=url;img.alt=view||"未注明体位";a.href=url;a.target="_blank";a.rel="noreferrer";a.append(img);div.append(a);$("images").append(div,document.createTextNode([view||"未注明",d,t,w+" × "+h,id].join(" · ")))});
+table($("ip"),["hadm_id","入院","出院","急诊登记","急诊离开"],c.admissions,[...x.candidate_hadm_ids.split("|"),...x.registration_hadm_ids.split("|")]);
+table($("ed"),["transfer_id","hadm_id","进入","离开"],c.ed,x.ed_transfer_ids.split("|"));
+$("verdict").value=decisions[index].verdict;$("issue").value=decisions[index].issue;progress();scrollTo(0,0)}
+function progress(){$("status").textContent="已判定 "+decisions.filter(d=>d.verdict).length+" / "+cases.length}
+cases.forEach((c,i)=>$("choice").add(new Option(c.case_id+" · "+c.stratum,i)));
+$("choice").onchange=e=>show(+e.target.value);$("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
+for(const k of ["verdict","issue"])$(k).onchange=e=>{decisions[index][k]=e.target.value;change=true;progress()};
+const batch="CXR-20261216-train-80-v1";
+$("save").onclick=()=>{let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({batch,decisions},null,2)],{type:"application/json"}));a.download="CXR-review-decisions.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);change=false};
+$("load").onchange=async e=>{try{let r=JSON.parse(await e.target.files[0].text());
+if(r.batch!==batch||r.decisions.length!==cases.length||!r.decisions.every((d,i)=>d.case_id===i+1&&["verdict","issue"].every(k=>Array.from($(k).options).some(o=>o.value===d[k]))))throw Error();
+if(change&&!confirm("放弃当前未导出的修改并导入？"))return;
+decisions=r.decisions;change=false;show(Math.max(0,decisions.findIndex(x=>!x.verdict)))}catch{alert("文件与当前复核批次不匹配")}};
+window.onbeforeunload=e=>{if(change){e.preventDefault();e.returnValue=true}};show(0);
+</script></html>

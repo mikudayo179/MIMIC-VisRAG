@@ -37,3 +37,24 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# 本地语料和离线抽查
+staging/
+model_input/
+qc/
+local_results/
+CXR_20*/
+review_*.html
+!review_template.html
+*.dicom
+*.tar
+*.7z
+*.tsv
+*.sqlite*
+*.db
+*.xlsx
+*.tmp
+*.bak
+*.ipynb
+*.pdf
+*.docx

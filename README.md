@@ -1,34 +1,44 @@
 # MIMIC-VisRAG
 
-这个项目想探索如何结合胸片、放射学报告和住院记录做多模态检索。第一步是确定一次胸片检查能否对应到患者的某次住院。
+我想研究同一患者多次住院的胸片和放射科报告能否用于多模态检索。现阶段先确定一组胸片能否可靠地归到该患者的某次住院。
 
-## 匹配方法与进度
+## 关联方法
 
-按患者编号和检查编号归并同一次检查的多张影像。检查时间统一到秒，若同次检查的时间不一致，或报告文件缺失、为空，就先跳过。再用检查时间查找该患者的住院记录，只有落在唯一一个住院时间段内（含入院和出院时刻）才计入候选样本。
+按患者和检查归并多张胸片，用检查时间查找同一患者的住院区间，入院、出院时刻均计入。只有时间一致、恰好命中一次住院且没有冲突的急诊证据，才填入 `hadm_id`。入院前的急诊检查另列。无法确定归属的检查仍保存在患者名下。
 
-本次共统计 227,835 次胸片检查，排除了 175 条时间缺失或倒置的住院记录。
+原生报告按患者目录和 `study_id` 定位。报告缺失单独标记，不影响时间匹配。报告内容、自动标签和住院 ICD 诊断分开使用。
 
-| 匹配情况 | 检查次数 |
-| --- | ---: |
-| 对应唯一一次住院 | 106,811 |
-| 未落在住院时间段内 | 116,436 |
-| 同次检查的影像时间不一致 | 4,588 |
+## 当前进度 · 2026-12-16
 
-候选样本涉及 25,835 名患者、38,844 次住院。目前只检查了时间关系和报告文件是否存在且非空，尚未核对影像与报告内容，也未运行 VisRAG。
+| 范围 | 患者 | 住院 | 检查 | 胸片 |
+|---|---:|---:|---:|---:|
+| CXR 患者及其全部住院记录 | 65,379 | 219,727 | 227,835 | 377,110 |
+| 具备唯一住院候选 | 25,798 | 38,792 | 106,755 | 137,047 |
+| 检索输入 | 25,796 | 38,789 | 106,713 | 136,994 |
 
-## 文件与运行
+7,058 名患者至少有两次住院各自匹配到胸片。116,436 次检查未命中住院，4,591 次同组时间冲突，53 次急诊与住院证据不一致。检索输入额外剔除了 42 次报告原文完全重复的检查，保留原始患者分区。这些关联是时间窗口候选，尚待人工核验。
 
-- `linkage.py` 读取本地数据，在终端输出汇总计数。
-- `README.md` 记录匹配方法、运行方式和当前结果。
+## 文件
 
-使用 Python 3 标准库，本次运行环境为 Python 3.14.11。数据需自行通过 PhysioNet 获得访问授权，保存在仓库外。
+- `sources.py`、`clinical.py` 读取影像清单、报告、住院、急诊转运与 ICD 记录。
+- `linkage.py`、`timelines.py` 计算关联并生成患者时间线和分层索引。
+- `quality.py`、`review.py`、`baseline_counts.py` 复查关联、生成待审样本、核对影像级公开汇总。
+- `retrieval.py` 提供按检查读取报告及多张图片路径的接口。字段见[数据字典](DATA_DICTIONARY.md)。
+
+## 本地复现
+
+本次使用 Python 3.14.11 和 Pillow 13.0.0。请先取得各数据集授权。源文件和运行结果均须保存在获准的本地环境，放在仓库之外。
+
+- `HOSP` 为 [MIMIC-IV 3.1](https://physionet.org/content/mimiciv/3.1/) 的解压目录，包含 patients、admissions、transfers、diagnoses_icd 和 procedures_icd 五张 CSV 表。
+- `CXR` 包含 [CXR-JPG](https://physionet.org/content/mimic-cxr-jpg/2.1.0/) 的 2.0.0 metadata、split 两张未压缩 CSV 表、IMAGE_FILENAMES，以及 files 下的 JPG 和[原生报告](https://physionet.org/content/mimic-cxr/2.1.0/)。有分卷 ZIP 时核对字节数，有 CheXpert 和 NegBio 表时另算影像级基线。
+- `NEW_OUT` 指向尚不存在的目录，父目录须存在。将下方三个占位符换成实际路径，含空格的路径保留引号。
 
 ```bash
-python linkage.py /path/to/hosp /path/to/cxr
+python -m pip install Pillow==13.0.0
+python -m unittest -v test_linkage
+python build_cxr_encounter_corpus.py "HOSP" "CXR" "NEW_OUT"
 ```
 
-第一个目录包含 [MIMIC-IV 3.1](https://physionet.org/content/mimiciv/3.1/) 的 `admissions.csv`。第二个目录包含 [MIMIC-CXR-JPG](https://physionet.org/content/mimic-cxr-jpg/2.1.0/) 的 `mimic-cxr-2.0.0-metadata.csv`，以及按原目录结构解压到 `files/` 下的 [MIMIC-CXR 报告](https://physionet.org/content/mimic-cxr/2.1.0/)。
+主输出为 `patient_corpus.jsonl`、各层 CSV 索引、`qc_summary.json` 和 `run_manifest.json`。运行日志在 `qc/`。两参数的 `python linkage.py "HOSP" "CXR"` 只预览住院窗口，不核对急诊证据。
 
-## 下一步
-
-先抽取 100 名患者核对影像、报告和住院记录，再检查同次检查中影像时间相差多久，评估是否需要调整筛选条件。样本核对后再做 VisRAG 基线实验。
+下一步先核验 80 次分层抽样检查，重点复查急诊证据和时间冲突，再用 [OpenBMB VisRAG](https://github.com/OpenBMB/VisRAG) 做小规模检索。尚未开展模型训练或检索评测。
