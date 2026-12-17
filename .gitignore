@@ -19,6 +19,7 @@ results/
 *.parquet
 *.pkl
 *.npy
+*.npz
 *.pt
 *.safetensors
 *.log
@@ -58,3 +59,7 @@ review_*.html
 *.ipynb
 *.pdf
 *.docx
+
+# 仅放行审核过的汇总图
+!/experiments/visrag/figures/retrieval.png
+!/experiments/visrag/figures/continuity.png

@@ -1,0 +1,5 @@
+# Keep the same source bytes used in the offline run manifest on Windows and Linux.
+*.py text eol=lf
+*.md text eol=lf
+requirements.txt text eol=lf
+figures/*.png binary
