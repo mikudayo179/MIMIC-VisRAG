@@ -34,7 +34,8 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def isolate(out, hosp, cxr):
+def create_output_directory(out, hosp, cxr):
+    """Create an empty directory. Restrict Windows access before writing anything."""
     if (
         out.exists()
         or any(out.is_relative_to(p.resolve()) for p in (CODE, hosp, cxr))
@@ -42,6 +43,10 @@ def isolate(out, hosp, cxr):
     ):
         raise ValueError("Use a new, private folder outside repositories and source directories.")
     out.mkdir(mode=0o700)
+
+
+def isolate(out, hosp, cxr):
+    create_output_directory(out, hosp, cxr)
     if os.name == "nt":
         # 先限制新目录，再创建任何逐条记录。已有目录和源数据权限保持不变。
         raw = subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"])
